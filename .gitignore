@@ -87,5 +87,10 @@ research/realtime/**/capture_*.ndjson
 *.ndjson
 consent.txt
 
+# Proof-of-concept recordings: keep only the deck and its build script (videos are 5-240 MB)
+POC_video/*
+!POC_video/POC_presentation.pptx
+!POC_video/build_deck.py
+
 # OpenCS2 data addition (demos, windows, manifest with SteamIDs)
 research/data/opencs2/

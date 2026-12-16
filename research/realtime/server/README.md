@@ -9,7 +9,7 @@ Records only consenting players; bots are recorded for testing only.
 - The CS2 dedicated server is installed at `D:\cs2server`.
 - Steam is installed and signed in on the laptop (`D:\Steam`).
 - The plugin is built (`research\realtime\plugin\bin\Release\net10.0\AnticheatTelemetry.dll`).
-- Your PC and the laptop are on the same Wi-Fi network.
+- Your PC and the laptop are on the same Wi-Fi network (for a remote player, see step 2b).
 - Each human player's SteamID64 is in `consent.txt` (see "Consent" below).
 
 ## 1. Start the server
@@ -40,12 +40,45 @@ Wait about 30 seconds. The server log should show `logged on to Steam` and
    ```
 
 If the join fails, check that both PCs are on the same network and allow the Windows
-Firewall prompt on the laptop.
+Firewall prompt on the laptop. The laptop's LAN IP can change between sessions (DHCP), so
+check `ipconfig` each time.
+
+## 2b. A player outside your network (Tailscale)
+
+The server starts with `sv_lan 1`, which accepts LAN players only. For a friend playing from
+home, use Tailscale (a private VPN; the server stays off the public internet):
+
+1. Install Tailscale on the laptop and sign in. Note the laptop's Tailscale IP
+   (`tailscale ip -4`, a `100.x.y.z` address).
+2. The friend installs Tailscale with their own account. In the admin console, open the
+   laptop's **⋯** menu → **Share…** and send them the link. Check with
+   `tailscale ping <laptop-tailscale-ip>` on their PC.
+3. Add their SteamID64 to `consent.txt` (see "Consent") before starting the server.
+4. Start the server bound to all adapters, with `-Internet` (sets `sv_lan 0`):
+
+   ```powershell
+   research\realtime\server\start_server.ps1 -LanIp 0.0.0.0 -RconPassword "your-password" -Internet
+   ```
+
+5. The friend joins with `connect <laptop-tailscale-ip>:27015`.
+
+With `-Internet`, RCON is reachable from anyone on the Tailscale share, so use a long
+password and don't share it. Tested on 2026-12-15 with one remote player.
 
 ## 3. Write commands to the server
 
-The server runs without a visible window, so you can't type into it directly. Use the RCON
-password from step 1 and the in-game console on your PC:
+The server runs without a visible window, so you can't type into it directly. From a
+terminal on the laptop, `rcon.py` sends commands (the password is read from
+`RCON_PASSWORD` or asked for):
+
+```powershell
+$env:RCON_PASSWORD = "your-password"
+venv\Scripts\python.exe research\realtime\server\rcon.py            # interactive: rcon> status
+venv\Scripts\python.exe research\realtime\server\rcon.py bot_add_t  # one command
+```
+
+The commands in the table below are the same without the `rcon` prefix. Or, from the
+in-game console on a PC that has joined, using the RCON password from step 1:
 
 ```
 rcon_address 192.168.1.132:27015
@@ -127,12 +160,30 @@ through the in-game console is not yet tested.
 |---|---|
 | `Could not determine Steam client install directory` | Steam client not installed or signed in on the laptop. |
 | `Team is stacked` when adding bots | Run `mp_autoteambalance 0` and `mp_limitteams 0` first. |
-| `ConnectionRefusedError` on RCON | Wrong address. The server listens on the `-LanIp` address, not the virtual adapter. |
+| `ConnectionRefusedError` on RCON | Wrong address. The server listens on the `-LanIp` address, not the virtual adapter. `rcon.py` uses `127.0.0.1`, which works with `-LanIp 0.0.0.0`; otherwise pass `--host <LanIp>`. |
+| Player sees "client out of date" | CS2 was updated; update the server (see "After a CS2 update"). |
+| Remote player: "Unable to establish a connection" | Server not running (check `Get-Process cs2`), started without `-Internet`, or Tailscale share not accepted. |
+| Twice as many bots, on both teams | `gamemode_competitive.cfg` sets `bot_quota_mode competitive`. Run `bot_quota_mode normal`, `bot_join_team T`, `bot_kick`, `bot_quota <n>`. |
 | Plugin loads but records only bots | `consent.txt` is empty, or the SteamID is wrong. |
 | Server exits right after starting | Check `server_stdout.log` and `server_stderr.log` for the last error. |
 | Capture ends in a broken line | Stopped without `quit` or the window was closed. The reader drops the last partial line automatically. |
 
 ## After a CS2 update
 
-The server's `gameinfo.gi` can be overwritten by an update, which removes the Metamod entry.
-Re-run `research\realtime\server\setup_server.ps1` to restore it.
+Stop the server first (`tv_stoprecord`, then `quit`): SteamCMD can't safely replace files in use.
+
+```powershell
+D:\steamcmd\steamcmd.exe +force_install_dir D:\cs2server +login anonymous +app_update 730 +quit
+research\realtime\server\setup_server.ps1
+```
+
+The update can overwrite `gameinfo.gi`, which removes the Metamod entry; `setup_server.ps1`
+restores it.
+
+If the server then crashes while loading the map (an access violation in `tier0.dll` in the
+Windows event log, no `cs2` process after about 20 s), Metamod or CounterStrikeSharp is too old
+for the new CS2 build. Download the latest Metamod:Source 2.0 Windows build and the
+CounterStrikeSharp `with-runtime` Windows release, extract them to `D:\downloads\mms\x` and
+`D:\downloads\css\x` (each must contain `addons\`; keep the old folders as a backup), then
+re-run `setup_server.ps1`. Working combination on 2026-12-15: Metamod 2.0.0-git1494 and
+CounterStrikeSharp 1.0.381. Check with `meta list` and `css_plugins list` over RCON.

@@ -4,9 +4,11 @@
 param(
     [string]$Server = 'D:\cs2server',
     [string]$Downloads = 'D:\downloads',
-    [string]$PluginBuild = (Join-Path $PSScriptRoot '..\plugin\bin\Release\net10.0')
+    [string]$PluginBuild
 )
 $ErrorActionPreference = 'Stop'
+# default set here, not in param(): Windows PowerShell 5.1 can leave $PSScriptRoot empty in param defaults
+if (-not $PluginBuild) { $PluginBuild = Join-Path $PSScriptRoot '..\plugin\bin\Release\net10.0' }
 $csgo = Join-Path $Server 'game\csgo'
 if (-not (Test-Path (Join-Path $csgo 'gameinfo.gi'))) { throw "gameinfo.gi not found in $csgo; is the server download complete?" }
 

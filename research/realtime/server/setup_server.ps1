@@ -37,4 +37,6 @@ Copy-Item (Join-Path $PluginBuild 'AnticheatTelemetry.dll') $plugin -Force
 $consent = Join-Path $plugin 'consent.txt'
 if (-not (Test-Path $consent)) { New-Item -ItemType File $consent | Out-Null }
 Write-Host "plugin deployed to $plugin"
-Write-Host 'consent.txt is empty: add one SteamID64 per consenting player (bots are always recorded for tests).'
+$ids = @(Get-Content $consent | Where-Object { $_.Trim() -match '^\d+$' }).Count   # same rule as the plugin: any integer line
+if ($ids -eq 0) { Write-Host 'consent.txt is empty: add one SteamID64 per consenting player (bots are always recorded for tests).' }
+else { Write-Host "consent.txt lists $ids consenting player(s)." }
